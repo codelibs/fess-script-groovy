@@ -27,6 +27,7 @@ import java.util.concurrent.Future;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.apache.logging.log4j.Level;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.core.LogEvent;
@@ -897,6 +898,38 @@ public class GroovyEngineTest extends UnitScriptTestCase {
                     () -> groovyEngine.evaluate("this is not groovy (", new HashMap<>()));
             assertTrue("an evaluation outside a scheduled job must say so: " + capture.messages(),
                     capture.messages().stream().anyMatch(m -> m.contains("job=none")));
+        } finally {
+            capture.detach();
+        }
+    }
+
+    @Test
+    public void test_evaluate_interruptionIsNotReportedAsAFailedScript() {
+        // Stopping a running job interrupts its thread; the scheduler reports that itself.
+        final CapturedWarnings capture = CapturedWarnings.attach(GroovyEngine.class);
+        try {
+            final ScriptEngineException e = org.junit.jupiter.api.Assertions.assertThrows(ScriptEngineException.class,
+                    () -> groovyEngine.evaluate("Thread.currentThread().interrupt(); Thread.sleep(1000L); return 1", new HashMap<>()));
+            // the scheduler tells a stopped job from a failed one by the causes
+            assertTrue("the interruption must stay in the causes: " + e, ExceptionUtils.indexOfType(e, InterruptedException.class) >= 0);
+            assertTrue("stopping a job must not warn about its script: " + capture.messages(), capture.messages().isEmpty());
+        } finally {
+            capture.detach();
+            Thread.interrupted();
+        }
+    }
+
+    @Test
+    public void test_evaluate_wrappedInterruptionIsNotReportedAsAFailedScript() {
+        // Blocking calls often hand an interruption on as the cause of an unchecked exception.
+        final CapturedWarnings capture = CapturedWarnings.attach(GroovyEngine.class);
+        try {
+            final ScriptEngineException e = org.junit.jupiter.api.Assertions.assertThrows(ScriptEngineException.class,
+                    () -> groovyEngine.evaluate(
+                            "throw new IllegalStateException('wrapper', new RuntimeException(new InterruptedException()))",
+                            new HashMap<>()));
+            assertTrue("the interruption must stay in the causes: " + e, ExceptionUtils.indexOfType(e, InterruptedException.class) >= 0);
+            assertTrue("stopping a job must not warn about its script: " + capture.messages(), capture.messages().isEmpty());
         } finally {
             capture.detach();
         }

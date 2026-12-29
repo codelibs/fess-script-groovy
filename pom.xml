@@ -18,7 +18,7 @@
 		<relativePath />
 	</parent>
 	<properties>
-		<groovy.version>6.0.0</groovy.version>
+		<groovy.version>6.0.2</groovy.version>
 	</properties>
 	<build>
 		<plugins>
